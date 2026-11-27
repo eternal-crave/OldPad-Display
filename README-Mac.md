@@ -4,8 +4,10 @@ Turn an old iPad (iOS 9 or newer, for example an iPad mini 1) into a **second sc
 
 **You need:**
 - the Mac and the iPad on the **same Wi-Fi**;
-- **Python 3** on the Mac;
+- **Python 3.8 or newer** on the Mac;
 - the free app **BetterDisplay** for the extra screen. This is optional: without it the iPad mirrors your main screen.
+
+Everything else (the Python libraries listed in `requirements.txt`) is downloaded automatically the first time you start it.
 
 ---
 
@@ -78,6 +80,6 @@ Useful options go after the file name when you start it, for example `bash start
 
 ---
 
-OldPad Display is free and open source under the MIT License (see `LICENSE`).
+OldPad Display is free and open source under the MIT License (see `LICENSE`). Source code, updates and issues: https://github.com/eternal-crave/OldPad-Display
 
 *Note:* OldPad Display has been tested on Windows with an iPad mini on iOS 9.3.5. **The Mac version has not been tried on a real Mac yet.** If something goes wrong, copy the text from the Terminal window and send it back.

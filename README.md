@@ -4,7 +4,42 @@ Use an old iPad as a second monitor for **Windows 10/11** or **macOS**. It works
 
 **Why:** the usual second-screen apps (Duet, Splashtop, spacedesk, Sidecar) are either paid, need a much newer iOS, or work on only one of Windows and macOS. Every iPad can still open a web page, so that's what OldPad uses.
 
-**Get it:** download this repository (**Code → Download ZIP**) or `git clone` it, then follow the three steps below. The only thing you need is Python 3.
+## Download
+
+| Your computer | Download | Guide inside the zip |
+|---|---|---|
+| **Windows 10 / 11** | [OldPad-Display-Windows.zip](https://github.com/eternal-crave/OldPad-Display/releases/latest/download/OldPad-Display-Windows.zip) | [README-Windows.md](README-Windows.md) |
+| **macOS** | [OldPad-Display-Mac.zip](https://github.com/eternal-crave/OldPad-Display/releases/latest/download/OldPad-Display-Mac.zip) | [README-Mac.md](README-Mac.md) |
+
+Each zip has only the files that system needs and a step-by-step guide. All versions are on the [Releases page](https://github.com/eternal-crave/OldPad-Display/releases). You can also `git clone` this repository and follow the steps below.
+
+## Requirements
+
+**You install:**
+- **Python 3.8 or newer**, free from https://www.python.org/downloads/. On a Mac, `xcode-select --install` also gives you Python 3.
+- **A virtual screen (optional).** Without one, the iPad mirrors your main screen instead of being a second monitor.
+  - Windows: [SudoVDA](https://github.com/SudoMaker/SudoVDA), which comes with Apollo and is used automatically, or the free [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver).
+  - Mac: the free tier of [BetterDisplay](https://github.com/waydabber/BetterDisplay), or [DeskPad](https://github.com/Stengo/DeskPad).
+
+**Installed automatically** the first time you start it (from [requirements.txt](requirements.txt), into a private `.venv` folder next to the scripts (`.venv-mac` on a Mac), so your system Python is left alone):
+
+| Library | Used for | License |
+|---|---|---|
+| [mss](https://github.com/BoboTiG/python-mss) | Screen capture | MIT |
+| [NumPy](https://numpy.org) | Finding the parts of the screen that changed | BSD |
+| [Pillow](https://python-pillow.org) | JPEG encoding | MIT-CMU |
+| [aiohttp](https://github.com/aio-libs/aiohttp) | Web server and WebSocket for the iPad | Apache-2.0 |
+| [pynput](https://github.com/moses-palmer/pynput) | Turning touches into mouse clicks | LGPL-3.0 |
+
+This first start needs an internet connection; after that it runs offline on your local network.
+
+**On the iPad:** nothing to install. Safari on iOS 9 or newer, on the same Wi-Fi as the computer.
+
+**Permissions:**
+- Windows: an admin prompt (click Yes) so the iPad can get through Windows Firewall while OldPad runs. Not needed if the firewall already allows it, and `--no-firewall` skips it.
+- Mac: **Screen Recording** (for the picture) and **Accessibility** (for touch) for Terminal.
+
+## How it works, in short
 
 ```
  computer                                      iPad (Safari)
@@ -15,8 +50,6 @@ Use an old iPad as a second monitor for **Windows 10/11** or **macOS**. It works
 ```
 
 Nothing changing on screen means almost nothing is sent. Moving content is sent slightly blurry so it keeps up. Big moves are sent at half resolution, a quarter of the pixels for the old iPad to decode. Everything is sent sharp again as soon as it stops. The computer prepares the next update while the iPad is still drawing the current one.
-
-**Sending it to a Mac user:** run `python make-mac-kit.py`. It creates `dist/OldPad-Display-Mac.zip` with only the files a Mac needs, plus a Mac guide ([README-Mac.md](README-Mac.md)).
 
 ## 1. Give the computer an extra (virtual) screen
 
@@ -56,7 +89,7 @@ The free, open-source **DeskPad** also works.
 
 ## 2. Start OldPad Display on the computer
 
-You need **Python 3** (free).
+You need **Python 3.8 or newer** (free, see [Requirements](#requirements)).
 
 - **Windows**
   1. Install Python from https://www.python.org/downloads/ and tick **"Add python.exe to PATH"**.
@@ -165,7 +198,9 @@ Settings (PIN, last screen, quality) are saved in `~/.oldpad-display.json`. Dele
 | [web/index.html](web/index.html) | The iPad page. **Plain ES5 only** (no `let`, arrow functions, classes or template strings), because iOS 9 Safari runs nothing newer. |
 | [sudovda.py](sudovda.py) | Windows: adds and removes a virtual screen through the SudoVDA driver, if it is installed |
 | [firewall.py](firewall.py) | Windows: opens the firewall only while OldPad runs, then restores it |
-| [make-mac-kit.py](make-mac-kit.py) | Builds `dist/OldPad-Display-Mac.zip` for Mac users |
+| [make-kits.py](make-kits.py) | Builds the release zips `dist/OldPad-Display-Windows.zip` and `dist/OldPad-Display-Mac.zip`, each with its own guide ([README-Windows.md](README-Windows.md), [README-Mac.md](README-Mac.md)) |
+
+**Making a release:** run `python make-kits.py`, then attach both zips from `dist/` to one GitHub release (`gh release create vX.Y dist/*.zip`). Keep the zip names as they are: the download links at the top always point to the newest release's files by name.
 
 **Protocol:** a WebSocket carries binary updates, each a list of JPEG patches. Every patch has a position and size; half-resolution JPEGs are scaled up by the page. The iPad acknowledges every update it has drawn, and the host keeps at most two updates in flight. Mouse pointer moves, touches and settings travel as small JSON text messages.
 
@@ -175,12 +210,7 @@ Issues and pull requests are welcome, especially from people with Macs or other 
 
 MIT, see [LICENSE](LICENSE).
 
-**Third-party software.** These libraries are installed by pip at first start and aren't included in this repository:
-- [mss](https://github.com/BoboTiG/python-mss) (MIT)
-- [NumPy](https://numpy.org) (BSD)
-- [Pillow](https://python-pillow.org) (MIT-CMU)
-- [aiohttp](https://github.com/aio-libs/aiohttp) (Apache-2.0)
-- [pynput](https://github.com/moses-palmer/pynput) (LGPL-3.0)
+**Third-party software.** The Python libraries listed under [Requirements](#requirements) are installed by pip at first start and aren't included in this repository or in the release zips.
 
 The virtual display tools it works with are separate projects with their own licenses:
 - [SudoVDA](https://github.com/SudoMaker/SudoVDA), which ships with Apollo
