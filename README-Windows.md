@@ -1,11 +1,11 @@
 # OldPad Display for Windows
 
-Turn an old iPad (iOS 9 or newer, for example an iPad mini 1) into a **second screen for your Windows 10/11 PC**. It's free, and you install nothing on the iPad: it runs in Safari.
+Turn an old iPad (iOS 9 or newer, for example an iPad mini 1) into a **second screen for your Windows 10/11 PC**. Other tablets and phones with a web browser work too (Android, Fire tablets, iPhones). It's free, and you install nothing on the device: it runs in the browser.
 
 **You need:**
-- the PC and the iPad on the **same network** (the PC can be on a cable to the same router);
+- the PC and the iPad (or other tablet) on the **same network** (the PC can be on a cable to the same router);
 - **Python 3.8 or newer** on the PC;
-- a **virtual display driver** for the extra screen. This is optional: without it the iPad mirrors your main screen. If **Apollo** is installed you already have one (SudoVDA).
+- a **virtual display driver** for the extra screen. This is optional: without it the tablet mirrors your main screen. If **Apollo** is installed you already have one (SudoVDA).
 
 Everything else (the Python libraries listed in `requirements.txt`) is downloaded automatically the first time you start it.
 
@@ -41,14 +41,16 @@ Everything else (the Python libraries listed in `requirements.txt`) is downloade
 
 To **stop**, close the window.
 
-## 3. On the iPad
+## 3. On the iPad (or other tablet)
 
 1. Join the **same Wi-Fi** as the PC.
 2. Open **Safari**, type the address shown in the window, and enter the **PIN**.
 3. Tap **Share → Add to Home Screen**, then open **OldPad** from the home screen. It opens full screen, and you enter the PIN once more there.
 4. Recommended: **Settings → General → Auto-Lock → Never**, and keep the iPad charging. A USB cable is fine for charging, but the picture always goes over Wi-Fi.
 
-| On the iPad | Does on the PC |
+**Other tablets and phones:** open the same address in the browser and enter the PIN. Turn off the screen timeout in the device's display settings. If the tablet isn't 4:3 like an iPad, make the extra screen the same shape (for example 1280 × 800) and pick it once with a three-finger tap.
+
+| On the tablet | Does on the PC |
 |---|---|
 | Tap | Click (tap twice for a double-click) |
 | Drag one finger | Click and drag |
@@ -63,8 +65,8 @@ Moving things are sent a little blurry so they stay smooth, and they turn sharp 
 | Problem | Fix |
 |---|---|
 | "Python 3 is not installed" | Install it from python.org with **Add python.exe to PATH** ticked, then start again. |
-| iPad can't open the page | Same Wi-Fi, not a guest network. The PC's network must be **Private**: Settings → Network & internet → your connection. Click **Yes** on OldPad's admin prompt. Try the other addresses the window shows. |
-| iPad shows the main screen, not an extra one | Install a virtual display driver (step 1.2), or three-finger tap → pick the screen. |
+| Tablet can't open the page | Same Wi-Fi, not a guest network. The PC's network must be **Private**: Settings → Network & internet → your connection. Click **Yes** on OldPad's admin prompt. Try the other addresses the window shows. |
+| Tablet shows the main screen, not an extra one | Install a virtual display driver (step 1.2), or three-finger tap → pick the screen. |
 | "Port 8765 is busy" | OldPad is already running in another window. Close it first. |
 | Laggy | Three-finger tap → **Fast**. 5 GHz Wi-Fi helps. |
 | Home Screen icon stopped working | The PC's address changed. Add it to the Home Screen again, or reserve the address in your router. |
@@ -76,7 +78,7 @@ Useful options go after the file name when you start it from a Command Prompt in
 |---|---|
 | `--list` | Show the PC's screens and their numbers |
 | `--monitor 2` | Always show screen 2 |
-| `--virtual-screen 768x1024` | Portrait extra screen (Apollo/SudoVDA only; default 1024x768) |
+| `--virtual-screen 768x1024` | Size of the extra screen, e.g. portrait, or 1280x800 for many Android tablets (Apollo/SudoVDA only; default 1024x768) |
 | `--no-virtual-screen` | Don't add an extra screen through SudoVDA |
 | `--quality low` | Start in Fast mode (`balanced`, `sharp` also work) |
 | `--no-firewall` | Don't touch Windows Firewall (no admin prompt) |
