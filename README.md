@@ -39,7 +39,7 @@ This first start needs an internet connection; after that it runs offline on you
 |---|---|---|
 | iPad, iPhone or iPod touch on iOS 9 or newer | Safari | **Tested** on an iPad mini 1 with iOS 9.3.5 |
 | Android tablet or phone (Android 4.4 or newer), Amazon Fire tablet | Chrome, Silk | Should work; not tested yet |
-| Another computer, such as an old laptop | Any current browser | Picture works (tested in Chrome). **View only:** control is by touch, so without a touch screen it can't click on the host, and the menu needs a three-finger tap. Use the [options](#options) instead. |
+| Another computer, such as an old laptop | Any current browser | **Tested** in Chrome: picture, and control with the mouse. Typing on its keyboard isn't sent. |
 
 The picture is scaled to fit any screen. For a tablet that isn't 4:3 like an iPad, make the virtual screen the same shape (for example 1280 × 800 for many Android tablets) and pick it once from the menu or with `--monitor`.
 
@@ -145,6 +145,8 @@ The screen that looks like an iPad (4:3, not your main screen) is picked automat
 
 Rotating the tablet works too: the picture is re-fitted automatically.
 
+**Old laptop or other computer as the screen:** open the same address in its browser. The mouse works as usual: click, double-click, drag, right-click and the wheel. Press **Esc**, or move the mouse to the very top edge and click **Menu**, for the menu. Typing on its keyboard isn't sent to the computer.
+
 ## Options
 
 Pass these to `start-windows.bat` / `start-mac.command` or `oldpad_display.py`:
@@ -196,9 +198,10 @@ Settings (PIN, last screen, quality) are saved in `~/.oldpad-display.json`. Dele
 - **Automated checks:**
   - Protocol, PIN, change detection, screen switching and rotation.
   - Touch gestures, using simulated touches in a browser.
+  - Mouse control, using real mouse input in Chrome: click, right-click, drag, wheel, hover, Esc menu. The fake mouse events browsers send after a touch are ignored, so a tap never clicks twice.
   - The page script parses as ES5, the JavaScript version iOS 9 Safari runs.
   - A frame-rate benchmark with a simulated slow iPad: about 22 fps while scrolling.
-- **Other devices** (Android, Fire tablets, iPhones, other computers' browsers): the page uses only standard web features, but hasn't been tried on them yet. Reports are very welcome.
+- **Other devices** (Android, Fire tablets, iPhones): the page uses only standard web features, but hasn't been tried on them yet. Reports are very welcome.
 - **Not tested yet: macOS.** Reports from Mac users are very welcome.
 
 ## How it works (for contributors)

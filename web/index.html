@@ -12,9 +12,10 @@
   SPDX-License-Identifier: MIT
   Copyright (c) 2026 Davit Khudaverdyan
 
-  The iPad side of OldPad Display. It must run on iOS 9 Safari, so the script
-  below is plain ES5: no let/const, arrow functions, classes, template strings,
-  Promise-only APIs or TextDecoder.
+  The tablet side of OldPad Display: what the iPad (or any browser) opens.
+  It must run on iOS 9 Safari, so the script below is plain ES5: no let/const,
+  arrow functions, classes, template strings, Promise-only APIs or TextDecoder.
+  It is controlled by touch, or by a mouse on screens without touch.
 -->
 <style>
   html, body {
@@ -25,8 +26,14 @@
     -webkit-touch-callout: none;
     -webkit-tap-highlight-color: rgba(0, 0, 0, 0);
     -webkit-text-size-adjust: 100%;
+    touch-action: none; overscroll-behavior: none; /* newer browsers: no pull-to-refresh or zoom */
   }
   #screen { position: absolute; left: 0; top: 0; }
+  #menuBtn {
+    position: absolute; top: 6px; left: 50%; z-index: 7; padding: 8px 22px;
+    background: rgba(20, 22, 26, 0.85); font-size: 15px; border-radius: 20px;
+    -webkit-transform: translateX(-50%); transform: translateX(-50%);
+  }
   #cursor {
     position: absolute; left: -1px; top: -1px; width: 20px; height: 28px;
     display: none; pointer-events: none; z-index: 3;
@@ -98,6 +105,7 @@
 <div id="intro"><b>OldPad Display</b>Waiting for your computer&hellip;</div>
 <div id="pill">Connecting&hellip;</div>
 <div id="toast" class="faded"></div>
+<button id="menuBtn" class="ui hidden">Menu</button>
 
 <div id="pinbox" class="ui panel hidden">
   <div class="title">Enter PIN</div>
@@ -115,15 +123,15 @@
   <div class="seg" id="qSeg">
     <button class="ui" data-q="low">Fast</button><button class="ui" data-q="balanced">Balanced</button><button class="ui" data-q="sharp">Sharp</button>
   </div>
-  <div class="row">Touch controls the mouse<button id="tInput" class="ui"></button></div>
+  <div class="row">Touch and mouse control the computer<button id="tInput" class="ui"></button></div>
   <div class="row">Show mouse pointer<button id="tCursor" class="ui"></button></div>
-  <div class="help">Tap: click &middot; Drag: drag &middot; Hold: right-click &middot; Two fingers: scroll &middot; Three-finger tap: this menu</div>
+  <div class="help" id="help"></div>
   <div class="buttons"><button id="bDone" class="ui primary">Done</button><button id="bReconnect" class="ui">Reconnect</button></div>
 </div>
 
 <script>
 (function () {
-  var PAGE_VERSION = '1.1'; // keep in step with VERSION in oldpad_display.py
+  var PAGE_VERSION = '1.2'; // keep in step with VERSION in oldpad_display.py
   var PROTOCOL = 2;         // 2: several updates in flight, half-size patches
   var $ = function (id) { return document.getElementById(id); };
   var canvas = $('screen');
@@ -154,6 +162,19 @@
   var monitors = [], currentMon = 1, hostName = '', hostInput = true;
   var statFrames = 0, statBytes = 0, statT = Date.now(), fps = 0, kbps = 0;
   var menuOpen = false, lastView = '';
+  var mouseMode = false;  // a mouse is in use: hide the drawn pointer, show mouse help
+  var lastTouch = 0;      // browsers fire fake mouse events after a touch; ignore those
+  var hasTouch = 'ontouchstart' in window;
+
+  // Newer browsers treat document touch listeners as passive, which would stop
+  // them from blocking scrolling. iOS 9 doesn't know the option: plain false.
+  var passiveOK = false;
+  try {
+    window.addEventListener('oldpad-test', null, Object.defineProperty({}, 'passive', {
+      get: function () { passiveOK = true; return false; }
+    }));
+  } catch (e) {}
+  var ACTIVE = passiveOK ? { passive: false } : false;
 
   function send(obj) {
     if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
@@ -192,7 +213,7 @@
   window.addEventListener('orientationchange', onResize, false);
 
   function placeCursor() {
-    var show = prefs.cursor && cursorX >= 0 && frameW > 0;
+    var show = prefs.cursor && !mouseMode && cursorX >= 0 && frameW > 0;
     if (show !== cursorShown) {
       cursorEl.style.display = show ? 'block' : 'none';
       cursorShown = show;
@@ -289,7 +310,10 @@
       if (m.q) prefs.q = m.q;
       hidePill();
       $('pinbox').className = 'ui panel hidden';
-      if (!everConnected) showToast('Connected. Tap with three fingers for the menu.');
+      if (!everConnected) {
+        showToast(hasTouch ? 'Connected. Tap with three fingers for the menu.'
+                           : 'Connected. Press Esc for the menu.');
+      }
       everConnected = true;
       if (menuOpen) renderMenu();
     }
@@ -468,6 +492,8 @@
   }
 
   document.addEventListener('touchstart', function (e) {
+    lastTouch = Date.now();
+    if (mouseMode) setMouseMode(false);
     if (inUI(e.target)) return;
     e.preventDefault();
     if (menuOpen) { toggleMenu(false); g = null; return; }
@@ -492,7 +518,7 @@
       endSingle();
       g.mode = 'many';
     }
-  }, false);
+  }, ACTIVE);
 
   document.addEventListener('touchmove', function (e) {
     e.preventDefault(); // no page scrolling or rubber-banding, ever
@@ -519,9 +545,10 @@
       g.cy = c.y;
       queueFlush();
     }
-  }, false);
+  }, ACTIVE);
 
   function onTouchEnd(e) {
+    lastTouch = Date.now();
     if (!g) return;
     if (!inUI(e.target)) e.preventDefault();
     if (e.touches.length > 0) {
@@ -538,8 +565,112 @@
     }
     g = null;
   }
-  document.addEventListener('touchend', onTouchEnd, false);
-  document.addEventListener('touchcancel', onTouchEnd, false);
+  document.addEventListener('touchend', onTouchEnd, ACTIVE);
+  document.addEventListener('touchcancel', onTouchEnd, ACTIVE);
+
+  // ---------------------------------------------------------------- mouse
+  // For laptops and other screens without touch: the mouse works as it does
+  // on the computer itself. Esc, or the button that appears when the mouse
+  // reaches the top edge, opens the menu.
+  var mDown = false, mPt = null, hoverX = -1, hoverY = -1;
+  var menuBtn = $('menuBtn');
+
+  function fakeMouse() { return Date.now() - lastTouch < 1000; }
+
+  function setMouseMode(on) {
+    if (mouseMode === on) return;
+    mouseMode = on;
+    if (!on) menuBtn.className = 'ui hidden';
+    placeCursor();
+    if (menuOpen) renderMenu();
+  }
+
+  function overPicture(cx, cy) {
+    return frameW > 0 && cx >= offX && cy >= offY &&
+      cx < offX + frameW * scale && cy < offY + frameH * scale;
+  }
+
+  function releaseMouse() {
+    if (!mDown) return;
+    mDown = false;
+    flush();
+    if (mPt) sendMouse('up', mPt);
+  }
+
+  document.addEventListener('mousedown', function (e) {
+    if (inUI(e.target) || fakeMouse()) return;
+    e.preventDefault(); // no text selection, image dragging or middle-click scrolling
+    setMouseMode(true);
+    if (menuOpen) { toggleMenu(false); return; }
+    if (!frameW) return;
+    mPt = framePt(e.clientX, e.clientY);
+    flush();
+    if (e.button === 0) {
+      mDown = true;
+      sendMouse('down', mPt);
+    } else if (e.button === 2) {
+      sendMouse('rclick', mPt);
+    }
+  }, false);
+
+  document.addEventListener('mousemove', function (e) {
+    if (fakeMouse()) return;
+    setMouseMode(true);
+    var x = e.clientX, y = e.clientY;
+    if (y <= 2 && !menuOpen && everConnected) menuBtn.className = 'ui';
+    else if (y > 70 && menuBtn.className === 'ui') menuBtn.className = 'ui hidden';
+    if (!frameW || (x === hoverX && y === hoverY)) return;
+    hoverX = x;
+    hoverY = y;
+    if (!mDown && (inUI(e.target) || !overPicture(x, y))) return;
+    mPt = framePt(x, y);
+    outMove = mPt;
+    queueFlush();
+  }, false);
+
+  document.addEventListener('mouseup', function (e) {
+    if (e.button === 0 && mDown) {
+      mPt = framePt(e.clientX, e.clientY);
+      releaseMouse();
+    }
+  }, false);
+  window.addEventListener('blur', releaseMouse, false);
+
+  function onWheel(e) {
+    if (inUI(e.target) || !frameW || menuOpen || fakeMouse()) return;
+    e.preventDefault();
+    setMouseMode(true);
+    var dx, dy;
+    if (typeof e.deltaY === 'number') {
+      // One wheel notch is about 100 px, 3 lines or 1/10 page: send it as
+      // 40 px, which the computer turns into one notch again.
+      var k = e.deltaMode === 1 ? 40 / 3 : (e.deltaMode === 2 ? 400 : 0.4);
+      dx = -e.deltaX * k;
+      dy = -e.deltaY * k;
+    } else {
+      dx = (e.wheelDeltaX || 0) / 3;
+      dy = (e.wheelDeltaY || e.wheelDelta || 0) / 3;
+    }
+    if (e.shiftKey && !dx) { dx = dy; dy = 0; } // Shift+wheel scrolls sideways
+    outDX += dx;
+    outDY += dy;
+    outScrollAt = framePt(e.clientX, e.clientY);
+    queueFlush();
+  }
+  document.addEventListener('onwheel' in document ? 'wheel' : 'mousewheel', onWheel, ACTIVE);
+
+  document.addEventListener('contextmenu', function (e) {
+    if (e.target !== $('pinInput')) e.preventDefault();
+  }, false);
+  document.addEventListener('dragstart', function (e) { e.preventDefault(); }, false);
+
+  document.addEventListener('keydown', function (e) {
+    if (e.keyCode !== 27 || !everConnected || $('pinbox').className.indexOf('hidden') < 0) return;
+    e.preventDefault();
+    toggleMenu(!menuOpen);
+  }, false);
+
+  menuBtn.addEventListener('click', function () { toggleMenu(true); }, false);
 
   // ---------------------------------------------------------------- PIN
   function askPin(wrong) {
@@ -600,12 +731,18 @@
     }
     setToggle($('tInput'), prefs.input && hostInput, hostInput);
     setToggle($('tCursor'), prefs.cursor, true);
+    $('help').innerHTML = mouseMode
+      ? 'Click, drag, right-click and the wheel work as usual &middot; Esc: this menu'
+      : 'Tap: click &middot; Drag: drag &middot; Hold: right-click &middot; Two fingers: scroll &middot; Three-finger tap: this menu';
   }
 
   function toggleMenu(open) {
     menuOpen = open;
     $('menu').className = open ? 'ui panel' : 'ui panel hidden';
-    if (open) renderMenu();
+    if (open) {
+      menuBtn.className = 'ui hidden';
+      renderMenu();
+    }
   }
 
   (function () {

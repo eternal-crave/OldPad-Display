@@ -55,7 +55,7 @@ except Exception:  # touch input is optional; streaming still works
     Button = None
     MouseController = None
 
-VERSION = "1.1"  # keep in step with PAGE_VERSION in web/index.html
+VERSION = "1.2"  # keep in step with PAGE_VERSION in web/index.html
 HERE = Path(__file__).resolve().parent
 WEB_DIR = HERE / "web"
 CONFIG_PATH = Path.home() / ".oldpad-display.json"

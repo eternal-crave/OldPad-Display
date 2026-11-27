@@ -1,6 +1,6 @@
 # OldPad Display for Mac
 
-Turn an old iPad (iOS 9 or newer, for example an iPad mini 1) into a **second screen for your Mac**. Other tablets and phones with a web browser work too (Android, Fire tablets, iPhones). It's free, and you install nothing on the device: it runs in the browser.
+Turn an old iPad (iOS 9 or newer, for example an iPad mini 1) into a **second screen for your Mac**. Other tablets, phones and even old laptops work too: anything with a web browser. It's free, and you install nothing on the device: it runs in the browser.
 
 **You need:**
 - the Mac and the iPad (or other tablet) on the **same Wi-Fi**;
@@ -49,6 +49,8 @@ To **stop**, press **Ctrl+C** in Terminal or close the Terminal window.
 4. Recommended: **Settings → General → Auto-Lock → Never**, and keep the iPad charging. A USB cable is fine for charging, but the picture always goes over Wi-Fi.
 
 **Other tablets and phones:** open the same address in the browser and enter the PIN. Turn off the screen timeout in the device's display settings. If the tablet isn't 4:3 like an iPad, make the extra screen the same shape (for example 1280 × 800) and pick it once with a three-finger tap.
+
+**Old laptop or other computer as the screen:** open the same address in its browser. The mouse works as usual: click, double-click, drag, right-click and the wheel. Press **Esc**, or move the mouse to the very top edge and click **Menu**, for the menu. Typing on its keyboard isn't sent to the computer.
 
 | On the tablet | Does on the Mac |
 |---|---|
