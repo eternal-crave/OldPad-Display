@@ -1,0 +1,8 @@
+# Keep line endings right for each platform, whatever git's autocrlf setting is.
+*               text=auto
+*.py            text eol=lf
+*.md            text eol=lf
+*.html          text eol=lf
+*.txt           text eol=lf
+*.command       text eol=lf
+*.bat           text eol=crlf

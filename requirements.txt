@@ -1,0 +1,5 @@
+mss>=9.0.1
+numpy>=1.21
+Pillow>=9.1
+aiohttp>=3.8
+pynput>=1.7.6

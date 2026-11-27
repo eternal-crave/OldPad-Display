@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="OldPad">
+<link rel="apple-touch-icon" href="icon.png">
+<title>OldPad Display</title>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 Davit Khudaverdyan
+
+  The iPad side of OldPad Display. It must run on iOS 9 Safari, so the script
+  below is plain ES5: no let/const, arrow functions, classes, template strings,
+  Promise-only APIs or TextDecoder.
+-->
+<style>
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+    background: #000; color: #f2f4f7;
+    font: 16px -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif;
+    -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: rgba(0, 0, 0, 0);
+    -webkit-text-size-adjust: 100%;
+  }
+  #screen { position: absolute; left: 0; top: 0; }
+  #cursor {
+    position: absolute; left: -1px; top: -1px; width: 20px; height: 28px;
+    display: none; pointer-events: none; z-index: 3;
+    -webkit-transform-origin: 0 0; transform-origin: 0 0;
+  }
+  #ring {
+    position: absolute; width: 56px; height: 56px; margin: -28px 0 0 -28px;
+    border: 3px solid rgba(255, 255, 255, 0.9); border-radius: 50%;
+    box-sizing: border-box; pointer-events: none; z-index: 4; opacity: 0;
+    -webkit-transition: opacity 0.35s; transition: opacity 0.35s;
+  }
+  #pill, #toast {
+    position: absolute; left: 50%; z-index: 6; white-space: nowrap;
+    background: rgba(20, 22, 26, 0.85); color: #fff; font-size: 15px;
+    padding: 9px 18px; border-radius: 20px;
+    -webkit-transform: translateX(-50%); transform: translateX(-50%);
+  }
+  #pill { top: 30px; }
+  #toast { bottom: 24px; -webkit-transition: opacity 0.6s; transition: opacity 0.6s; }
+  #intro {
+    position: absolute; left: 0; right: 0; top: 50%; margin-top: -40px;
+    text-align: center; color: #6b7280; z-index: 1;
+  }
+  #intro b { display: block; font-size: 28px; font-weight: 600; color: #9ca3af; margin-bottom: 8px; }
+  .hidden { display: none !important; }
+  .faded { opacity: 0; }
+
+  .panel {
+    position: absolute; left: 50%; top: 50%; z-index: 10;
+    width: 460px; max-width: 94%; box-sizing: border-box; padding: 22px 24px 20px;
+    background: rgba(30, 32, 37, 0.97); border-radius: 16px;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+    -webkit-transform: translate(-50%, -50%); transform: translate(-50%, -50%);
+  }
+  .title { font-size: 22px; font-weight: 600; }
+  .sub { color: #9aa0a6; font-size: 14px; margin-top: 4px; line-height: 1.4; }
+  .label {
+    color: #9aa0a6; font-size: 12px; font-weight: 600; letter-spacing: 0.08em;
+    text-transform: uppercase; margin: 18px 0 8px;
+  }
+  button {
+    -webkit-appearance: none; font: inherit; font-size: 16px; color: #fff;
+    background: #3b3e45; border: 0; border-radius: 10px; padding: 12px 14px; margin: 0;
+  }
+  button.primary, button.on { background: #2f74e8; }
+  .mon { display: block; width: 100%; text-align: left; margin-bottom: 8px; }
+  .mon small { color: #c9ced6; font-size: 13px; }
+  .seg:after, .buttons:after { content: ""; display: block; clear: both; }
+  .seg button { float: left; width: 32%; margin-right: 2%; padding: 11px 0; }
+  .seg button:last-child { margin-right: 0; }
+  .row { margin-top: 10px; line-height: 44px; }
+  .row:after { content: ""; display: block; clear: both; }
+  .row button { float: right; width: 74px; padding: 10px 0; }
+  .help { color: #9aa0a6; font-size: 13px; line-height: 1.5; margin-top: 16px; }
+  .buttons { margin-top: 18px; }
+  .buttons button { float: right; margin-left: 10px; min-width: 110px; }
+  #pinInput {
+    display: block; width: 100%; box-sizing: border-box; margin-top: 16px;
+    font-size: 30px; letter-spacing: 0.3em; text-align: center; padding: 10px;
+    border: 0; border-radius: 10px; background: #f2f4f7; color: #111;
+    -webkit-appearance: none;
+  }
+</style>
+</head>
+<body>
+<canvas id="screen" width="1" height="1"></canvas>
+<div id="cursor"><svg width="20" height="28" viewBox="0 0 20 28" xmlns="http://www.w3.org/2000/svg"><path d="M1.5 1.5 L1.5 22.5 L6.6 17.6 L10.2 26 L13.6 24.5 L10.1 16.3 L17.2 16.3 Z" fill="#fff" stroke="#000" stroke-width="1.5" stroke-linejoin="round"/></svg></div>
+<div id="ring"></div>
+<div id="intro"><b>OldPad Display</b>Waiting for your computer&hellip;</div>
+<div id="pill">Connecting&hellip;</div>
+<div id="toast" class="faded"></div>
+
+<div id="pinbox" class="ui panel hidden">
+  <div class="title">Enter PIN</div>
+  <div class="sub" id="pinMsg">The PIN is shown in the OldPad Display window on your computer.</div>
+  <input id="pinInput" class="ui" type="tel" pattern="[0-9]*" maxlength="8" autocomplete="off" autocorrect="off">
+  <div class="buttons"><button id="pinGo" class="ui primary">Connect</button></div>
+</div>
+
+<div id="menu" class="ui panel hidden">
+  <div class="title">OldPad Display</div>
+  <div class="sub" id="menuInfo"></div>
+  <div class="label">Screen</div>
+  <div id="monList"></div>
+  <div class="label">Picture</div>
+  <div class="seg" id="qSeg">
+    <button class="ui" data-q="low">Fast</button><button class="ui" data-q="balanced">Balanced</button><button class="ui" data-q="sharp">Sharp</button>
+  </div>
+  <div class="row">Touch controls the mouse<button id="tInput" class="ui"></button></div>
+  <div class="row">Show mouse pointer<button id="tCursor" class="ui"></button></div>
+  <div class="help">Tap: click &middot; Drag: drag &middot; Hold: right-click &middot; Two fingers: scroll &middot; Three-finger tap: this menu</div>
+  <div class="buttons"><button id="bDone" class="ui primary">Done</button><button id="bReconnect" class="ui">Reconnect</button></div>
+</div>
+
+<script>
+(function () {
+  var PAGE_VERSION = '1.1'; // keep in step with VERSION in oldpad_display.py
+  var PROTOCOL = 2;         // 2: several updates in flight, half-size patches
+  var $ = function (id) { return document.getElementById(id); };
+  var canvas = $('screen');
+  var ctx = canvas.getContext('2d');
+  var cursorEl = $('cursor');
+  var URLAPI = window.URL || window.webkitURL;
+  var raf = window.requestAnimationFrame || window.webkitRequestAnimationFrame ||
+    function (f) { return setTimeout(f, 16); };
+
+  // ---------------------------------------------------------------- settings
+  function load(key, fallback) {
+    try {
+      var v = window.localStorage.getItem('oldpad.' + key);
+      return v === null ? fallback : JSON.parse(v);
+    } catch (e) { return fallback; }
+  }
+  function save(key, value) {
+    try { window.localStorage.setItem('oldpad.' + key, JSON.stringify(value)); } catch (e) {}
+  }
+  var prefs = { input: load('input', true), cursor: load('cursor', true), q: load('q', 'balanced') };
+  var pin = load('pin', '');
+
+  // ---------------------------------------------------------------- state
+  var ws = null, retryTimer = null, lastRecv = 0, everConnected = false;
+  var frameW = 0, frameH = 0, scale = 1, offX = 0, offY = 0;
+  var cursorX = -1, cursorY = -1, cursorShown = false;
+  var queue = [], useDataUrls = false;
+  var monitors = [], currentMon = 1, hostName = '', hostInput = true;
+  var statFrames = 0, statBytes = 0, statT = Date.now(), fps = 0, kbps = 0;
+  var menuOpen = false, lastView = '';
+
+  function send(obj) {
+    if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
+  }
+
+  // ---------------------------------------------------------------- layout
+  function viewSize() {
+    var dpr = window.devicePixelRatio || 1;
+    return { w: Math.round(window.innerWidth * dpr), h: Math.round(window.innerHeight * dpr) };
+  }
+
+  function layout() {
+    if (!frameW) return;
+    var vw = window.innerWidth, vh = window.innerHeight;
+    scale = Math.min(vw / frameW, vh / frameH);
+    var cw = Math.round(frameW * scale), ch = Math.round(frameH * scale);
+    offX = Math.floor((vw - cw) / 2);
+    offY = Math.floor((vh - ch) / 2);
+    canvas.style.width = cw + 'px';
+    canvas.style.height = ch + 'px';
+    canvas.style.left = offX + 'px';
+    canvas.style.top = offY + 'px';
+    placeCursor();
+  }
+
+  var viewTimer = null;
+  function onResize() {
+    layout();
+    clearTimeout(viewTimer);
+    viewTimer = setTimeout(function () {
+      var v = viewSize(), key = v.w + 'x' + v.h;
+      if (key !== lastView) { lastView = key; send({ t: 'view', vw: v.w, vh: v.h }); }
+    }, 300);
+  }
+  window.addEventListener('resize', onResize, false);
+  window.addEventListener('orientationchange', onResize, false);
+
+  function placeCursor() {
+    var show = prefs.cursor && cursorX >= 0 && frameW > 0;
+    if (show !== cursorShown) {
+      cursorEl.style.display = show ? 'block' : 'none';
+      cursorShown = show;
+    }
+    if (!show) return;
+    var s = Math.max(0.6, Math.min(1.6, scale * (window.devicePixelRatio || 1)));
+    var tf = 'translate3d(' + (offX + cursorX * scale) + 'px,' + (offY + cursorY * scale) + 'px,0) scale(' + s + ')';
+    cursorEl.style.webkitTransform = tf;
+    cursorEl.style.transform = tf;
+  }
+
+  // ---------------------------------------------------------------- messages
+  var pillEl = $('pill'), toastEl = $('toast'), toastTimer = null;
+  function showPill(text) { pillEl.textContent = text; pillEl.className = ''; }
+  function hidePill() { pillEl.className = 'hidden'; }
+  function showToast(text) {
+    toastEl.textContent = text;
+    toastEl.className = '';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.className = 'faded'; }, 4500);
+  }
+
+  // ---------------------------------------------------------------- connection
+  function connect() {
+    clearTimeout(retryTimer);
+    retryTimer = null;
+    if (ws) {
+      var old = ws;
+      ws = null;
+      old.onclose = null;
+      try { old.close(); } catch (e) {}
+    }
+    showPill(everConnected ? 'Reconnecting…' : 'Connecting…');
+    var sock;
+    try {
+      sock = new WebSocket('ws://' + location.host + '/ws');
+    } catch (e) { retry(); return; }
+    sock.binaryType = 'arraybuffer';
+    ws = sock;
+    queue = [];
+    sock.onopen = function () {
+      var v = viewSize();
+      lastView = v.w + 'x' + v.h;
+      lastRecv = Date.now();
+      sock.send(JSON.stringify({ t: 'hi', v: PROTOCOL, pin: pin, vw: v.w, vh: v.h, q: prefs.q, input: prefs.input }));
+    };
+    sock.onmessage = function (ev) {
+      if (sock !== ws) return;
+      lastRecv = Date.now();
+      if (typeof ev.data === 'string') onText(ev.data);
+      else onFrame(ev.data);
+    };
+    sock.onclose = function (ev) {
+      if (sock !== ws) return;
+      ws = null;
+      if (ev.code === 4001) { askPin(pin !== ''); return; }
+      showPill('Not connected – retrying…');
+      retry();
+    };
+  }
+
+  function retry() {
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(connect, 1500);
+  }
+
+  // The computer sends something at least every 4 s. Silence means the
+  // connection died (often after the iPad slept), so start a new one.
+  setInterval(function () {
+    if (ws && ws.readyState === 1 && Date.now() - lastRecv > 12000) connect();
+  }, 3000);
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    if (!ws || Date.now() - lastRecv > 6000) connect();
+  }, false);
+
+  function onText(text) {
+    var m;
+    try { m = JSON.parse(text); } catch (e) { return; }
+    if (m.t === 'cur') {
+      if (m.h) { cursorX = -1; } else { cursorX = m.x; cursorY = m.y; }
+      placeCursor();
+    } else if (m.t === 'hello') {
+      if (m.ver && m.ver !== PAGE_VERSION) {
+        // The computer runs a newer (or older) OldPad: load its page.
+        window.location.reload();
+        return;
+      }
+      monitors = m.mons || [];
+      currentMon = m.mon;
+      hostName = m.host || '';
+      hostInput = m.input !== false;
+      if (m.q) prefs.q = m.q;
+      hidePill();
+      $('pinbox').className = 'ui panel hidden';
+      if (!everConnected) showToast('Connected. Tap with three fingers for the menu.');
+      everConnected = true;
+      if (menuOpen) renderMenu();
+    }
+  }
+
+  // ---------------------------------------------------------------- drawing
+  function bytesToDataUrl(buf, off, len) {
+    var bytes = new Uint8Array(buf, off, len), parts = [], step = 8192;
+    for (var i = 0; i < len; i += step) {
+      parts.push(String.fromCharCode.apply(null, bytes.subarray(i, Math.min(i + step, len))));
+    }
+    return 'data:image/jpeg;base64,' + window.btoa(parts.join(''));
+  }
+
+  // Up to two updates arrive before the first is drawn. Their images decode
+  // in parallel, but updates are drawn strictly in arrival order.
+  function drain() {
+    while (queue.length && queue[0].left === 0) {
+      var m = queue.shift();
+      if (m.w !== frameW || m.h !== frameH) setFrameSize(m.w, m.h);
+      for (var i = 0; i < m.rects.length; i++) {
+        var r = m.rects[i];
+        // The JPEG may be half size (sent while things move): scale it up.
+        if (m.imgs[i]) ctx.drawImage(m.imgs[i], r[0], r[1], r[2], r[3]);
+        if (m.urls[i]) URLAPI.revokeObjectURL(m.urls[i]);
+      }
+      statFrames++;
+      send({ t: 'ack' });
+    }
+  }
+
+  function loadPatch(msg, k, buf, off, len) {
+    var img = new Image(), url = null, triedData = useDataUrls;
+    function finish(ok) {
+      img.onload = img.onerror = null;
+      msg.imgs[k] = ok ? img : null;
+      msg.urls[k] = url;
+      msg.left--;
+      if (msg.left === 0) drain();
+    }
+    img.onload = function () { finish(true); };
+    img.onerror = function () {
+      if (url) { URLAPI.revokeObjectURL(url); url = null; }
+      if (!triedData) {
+        // Blob URLs failed on this browser: fall back to data URLs for good.
+        useDataUrls = true;
+        triedData = true;
+        img.src = bytesToDataUrl(buf, off, len);
+        return;
+      }
+      finish(false);
+    };
+    if (!useDataUrls) {
+      try {
+        url = URLAPI.createObjectURL(new Blob([buf.slice(off, off + len)], { type: 'image/jpeg' }));
+      } catch (e) {
+        useDataUrls = true;
+      }
+    }
+    img.src = url || bytesToDataUrl(buf, off, len);
+  }
+
+  function setFrameSize(w, h) {
+    frameW = w;
+    frameH = h;
+    canvas.width = w;
+    canvas.height = h;
+    $('intro').className = 'hidden';
+    layout();
+  }
+
+  function onFrame(buf) {
+    statBytes += buf.byteLength;
+    var dv = new DataView(buf);
+    if (dv.getUint8(0) !== 1) return;
+    var n = dv.getUint16(6, true), off = 8, spans = [];
+    var msg = { w: dv.getUint16(2, true), h: dv.getUint16(4, true), rects: [], imgs: [], urls: [], left: n };
+    for (var i = 0; i < n; i++) {
+      var len = dv.getUint32(off + 8, true);
+      msg.rects.push([dv.getUint16(off, true), dv.getUint16(off + 2, true),
+                      dv.getUint16(off + 4, true), dv.getUint16(off + 6, true)]);
+      spans.push([off + 12, len]);
+      off += 12 + len;
+    }
+    queue.push(msg);
+    for (var j = 0; j < n; j++) loadPatch(msg, j, buf, spans[j][0], spans[j][1]);
+    if (n === 0) drain();
+  }
+
+  setInterval(function () {
+    var now = Date.now(), dt = (now - statT) / 1000;
+    fps = Math.round(statFrames / dt);
+    kbps = Math.round(statBytes / 1024 / dt);
+    statFrames = 0; statBytes = 0; statT = now;
+    if (menuOpen) renderInfo();
+  }, 1000);
+
+  // ---------------------------------------------------------------- touch
+  var g = null;          // the gesture in progress
+  var lastTap = null;    // for double-clicks: reuse the first tap's spot
+  var outMove = null, outDX = 0, outDY = 0, outScrollAt = null, flushQueued = false;
+
+  function inUI(el) {
+    while (el && el.getAttribute) {
+      if ((' ' + (el.getAttribute('class') || '') + ' ').indexOf(' ui ') >= 0) return true;
+      el = el.parentNode;
+    }
+    return false;
+  }
+
+  function framePt(cx, cy) {
+    return {
+      x: Math.max(0, Math.min(frameW - 1, (cx - offX) / scale)),
+      y: Math.max(0, Math.min(frameH - 1, (cy - offY) / scale))
+    };
+  }
+
+  function sendMouse(action, p) {
+    if (!prefs.input || !frameW) return;
+    send({ t: 'm', a: action, x: Math.round(p.x), y: Math.round(p.y) });
+  }
+
+  function centroid(touches) {
+    var x = 0, y = 0;
+    for (var i = 0; i < touches.length; i++) { x += touches[i].clientX; y += touches[i].clientY; }
+    return { x: x / touches.length, y: y / touches.length };
+  }
+
+  function queueFlush() {
+    if (!flushQueued) { flushQueued = true; raf(flush); }
+  }
+
+  function flush() {
+    flushQueued = false;
+    if (outMove) { sendMouse('move', outMove); outMove = null; }
+    if ((outDX || outDY) && outScrollAt) {
+      if (prefs.input) {
+        send({ t: 's', x: Math.round(outScrollAt.x), y: Math.round(outScrollAt.y),
+               dx: Math.round(outDX * 10) / 10, dy: Math.round(outDY * 10) / 10 });
+      }
+      outDX = 0; outDY = 0;
+    }
+  }
+
+  function flashRing(cx, cy) {
+    var ring = $('ring');
+    ring.style.left = cx + 'px';
+    ring.style.top = cy + 'px';
+    ring.style.opacity = '1';
+    setTimeout(function () { ring.style.opacity = '0'; }, 250);
+  }
+
+  function endSingle() {
+    if (!g || g.mode !== 'one') return;
+    clearTimeout(g.timer);
+    if (g.drag) { flush(); sendMouse('up', framePt(g.lx, g.ly)); }
+    g.drag = false;
+  }
+
+  function tap(cx, cy) {
+    var now = Date.now();
+    if (lastTap && now - lastTap.t < 450 && Math.abs(cx - lastTap.cx) < 30 && Math.abs(cy - lastTap.cy) < 30) {
+      cx = lastTap.cx;
+      cy = lastTap.cy;
+    }
+    lastTap = { t: now, cx: cx, cy: cy };
+    sendMouse('click', framePt(cx, cy));
+  }
+
+  function longPress() {
+    if (g && g.mode === 'one' && !g.drag) {
+      g.long = true;
+      sendMouse('rclick', framePt(g.x0, g.y0));
+      flashRing(g.x0, g.y0);
+    }
+  }
+
+  document.addEventListener('touchstart', function (e) {
+    if (inUI(e.target)) return;
+    e.preventDefault();
+    if (menuOpen) { toggleMenu(false); g = null; return; }
+    var n = e.touches.length;
+    if (!g) g = { start: Date.now(), most: 0, mode: 'none' };
+    g.most = Math.max(g.most, n);
+    if (n === 1 && g.mode === 'none') {
+      var t = e.touches[0];
+      g.mode = 'one';
+      g.x0 = g.lx = t.clientX;
+      g.y0 = g.ly = t.clientY;
+      g.drag = false;
+      g.long = false;
+      g.timer = setTimeout(longPress, 550);
+    } else if (n === 2) {
+      endSingle();
+      var c = centroid(e.touches);
+      g.mode = 'two';
+      g.cx = c.x;
+      g.cy = c.y;
+    } else if (n > 2) {
+      endSingle();
+      g.mode = 'many';
+    }
+  }, false);
+
+  document.addEventListener('touchmove', function (e) {
+    e.preventDefault(); // no page scrolling or rubber-banding, ever
+    if (!g) return;
+    if (g.mode === 'one') {
+      var t = e.touches[0];
+      g.lx = t.clientX;
+      g.ly = t.clientY;
+      if (!g.drag && !g.long) {
+        var dx = t.clientX - g.x0, dy = t.clientY - g.y0;
+        if (dx * dx + dy * dy > 100) {
+          g.drag = true;
+          clearTimeout(g.timer);
+          sendMouse('down', framePt(g.x0, g.y0));
+        }
+      }
+      if (g.drag) { outMove = framePt(t.clientX, t.clientY); queueFlush(); }
+    } else if (g.mode === 'two' && e.touches.length >= 2) {
+      var c = centroid(e.touches);
+      outDX += (c.x - g.cx) / scale;
+      outDY += (c.y - g.cy) / scale;
+      outScrollAt = framePt(c.x, c.y);
+      g.cx = c.x;
+      g.cy = c.y;
+      queueFlush();
+    }
+  }, false);
+
+  function onTouchEnd(e) {
+    if (!g) return;
+    if (!inUI(e.target)) e.preventDefault();
+    if (e.touches.length > 0) {
+      if (g.mode === 'two' && e.touches.length === 1) g.mode = 'rest';
+      return;
+    }
+    flush();
+    if (g.mode === 'one') {
+      clearTimeout(g.timer);
+      if (g.drag) sendMouse('up', framePt(g.lx, g.ly));
+      else if (!g.long) tap(g.x0, g.y0);
+    } else if (g.most >= 3 && Date.now() - g.start < 800) {
+      toggleMenu(true);
+    }
+    g = null;
+  }
+  document.addEventListener('touchend', onTouchEnd, false);
+  document.addEventListener('touchcancel', onTouchEnd, false);
+
+  // ---------------------------------------------------------------- PIN
+  function askPin(wrong) {
+    hidePill();
+    $('pinMsg').textContent = wrong
+      ? 'That PIN did not work. Check the OldPad Display window on your computer.'
+      : 'The PIN is shown in the OldPad Display window on your computer.';
+    $('pinbox').className = 'ui panel';
+    $('pinInput').value = '';
+  }
+  function submitPin() {
+    pin = $('pinInput').value.replace(/\D/g, '');
+    save('pin', pin);
+    $('pinInput').blur();
+    $('pinbox').className = 'ui panel hidden';
+    connect();
+  }
+  $('pinGo').addEventListener('click', submitPin, false);
+  $('pinInput').addEventListener('keydown', function (e) {
+    if (e.keyCode === 13) submitPin();
+  }, false);
+
+  // ---------------------------------------------------------------- menu
+  function renderInfo() {
+    var info = hostName ? 'Connected to ' + hostName : 'Not connected';
+    if (frameW) info += ' · ' + frameW + '×' + frameH;
+    info += ' · ' + fps + ' fps · ' + kbps + ' KB/s';
+    $('menuInfo').textContent = info;
+  }
+
+  function monitorButton(m) {
+    var b = document.createElement('button');
+    b.className = 'ui mon' + (m.n === currentMon ? ' on' : '');
+    b.innerHTML = 'Screen ' + m.n + ' <small>' + m.w + '×' + m.h + (m.main ? ' · main' : '') + '</small>';
+    b.addEventListener('click', function () {
+      send({ t: 'mon', n: m.n });
+      currentMon = m.n;
+      renderMenu();
+    }, false);
+    return b;
+  }
+
+  function setToggle(el, on, enabled) {
+    el.textContent = on ? 'On' : 'Off';
+    el.className = 'ui' + (on ? ' on' : '');
+    el.disabled = !enabled;
+    el.style.opacity = enabled ? '1' : '0.4';
+  }
+
+  function renderMenu() {
+    renderInfo();
+    var list = $('monList');
+    list.innerHTML = '';
+    for (var i = 0; i < monitors.length; i++) list.appendChild(monitorButton(monitors[i]));
+    var qs = $('qSeg').getElementsByTagName('button');
+    for (var j = 0; j < qs.length; j++) {
+      qs[j].className = 'ui' + (qs[j].getAttribute('data-q') === prefs.q ? ' on' : '');
+    }
+    setToggle($('tInput'), prefs.input && hostInput, hostInput);
+    setToggle($('tCursor'), prefs.cursor, true);
+  }
+
+  function toggleMenu(open) {
+    menuOpen = open;
+    $('menu').className = open ? 'ui panel' : 'ui panel hidden';
+    if (open) renderMenu();
+  }
+
+  (function () {
+    var qs = $('qSeg').getElementsByTagName('button');
+    function bind(b) {
+      b.addEventListener('click', function () {
+        prefs.q = b.getAttribute('data-q');
+        save('q', prefs.q);
+        send({ t: 'q', v: prefs.q });
+        renderMenu();
+      }, false);
+    }
+    for (var i = 0; i < qs.length; i++) bind(qs[i]);
+  })();
+
+  $('tInput').addEventListener('click', function () {
+    prefs.input = !prefs.input;
+    save('input', prefs.input);
+    send({ t: 'input', v: prefs.input });
+    renderMenu();
+  }, false);
+  $('tCursor').addEventListener('click', function () {
+    prefs.cursor = !prefs.cursor;
+    save('cursor', prefs.cursor);
+    placeCursor();
+    renderMenu();
+  }, false);
+  $('bDone').addEventListener('click', function () { toggleMenu(false); }, false);
+  $('bReconnect').addEventListener('click', function () { toggleMenu(false); connect(); }, false);
+
+  connect();
+})();
+</script>
+</body>
+</html>

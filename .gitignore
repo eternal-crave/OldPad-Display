@@ -1,0 +1,4 @@
+.venv/
+.venv-mac/
+__pycache__/
+dist/
