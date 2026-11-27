@@ -50,7 +50,7 @@ To **stop**, close the window.
 
 **Other tablets and phones:** open the same address in the browser and enter the PIN. Turn off the screen timeout in the device's display settings. If the tablet isn't 4:3 like an iPad, make the extra screen the same shape (for example 1280 × 800) and pick it once with a three-finger tap.
 
-**Old laptop or other computer as the screen:** open the same address in its browser. The mouse works as usual: click, double-click, drag, right-click and the wheel. Press **Esc**, or move the mouse to the very top edge and click **Menu**, for the menu. Typing on its keyboard isn't sent to the computer.
+**Old laptop or other computer as the screen:** open the same address in its browser. Its mouse and keyboard work as usual: click, drag, right-click, the wheel, typing in any language, and shortcuts such as Ctrl+C or Shift+click. Copy and paste use the computer's clipboard. A few shortcuts stay with the laptop itself (such as Alt+Tab, or Ctrl+W and Ctrl+T in its browser). For the menu, move the mouse to the very top edge and click **Menu**, or press **Ctrl+Alt+Shift+M**.
 
 | On the tablet | Does on the PC |
 |---|---|
@@ -58,7 +58,7 @@ To **stop**, close the window.
 | Drag one finger | Click and drag |
 | Hold one finger | Right-click |
 | Two fingers | Scroll |
-| **Three-finger tap** | Menu: choose screen, picture quality (Fast / Balanced / Sharp), touch on/off, pointer on/off |
+| **Three-finger tap** | Menu: choose screen, picture quality (Fast / Balanced / Sharp), control on/off, pointer on/off |
 
 Moving things are sent a little blurry so they stay smooth, and they turn sharp as soon as they stop.
 
@@ -84,7 +84,7 @@ Useful options go after the file name when you start it from a Command Prompt in
 | `--no-virtual-screen` | Don't add an extra screen through SudoVDA |
 | `--quality low` | Start in Fast mode (`balanced`, `sharp` also work) |
 | `--no-firewall` | Don't touch Windows Firewall (no admin prompt) |
-| `--no-input` | View only, touches do nothing |
+| `--no-input` | View only: touch, mouse and keyboard do nothing |
 
 ---
 

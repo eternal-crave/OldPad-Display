@@ -54,8 +54,13 @@ try:
 except Exception:  # touch input is optional; streaming still works
     Button = None
     MouseController = None
+try:
+    from pynput.keyboard import Controller as KeyboardController
+    from pynput.keyboard import Key, KeyCode
+except Exception:  # keyboard input is optional too
+    KeyboardController = Key = KeyCode = None
 
-VERSION = "1.2"  # keep in step with PAGE_VERSION in web/index.html
+VERSION = "1.3"  # keep in step with PAGE_VERSION in web/index.html
 HERE = Path(__file__).resolve().parent
 WEB_DIR = HERE / "web"
 CONFIG_PATH = Path.home() / ".oldpad-display.json"
@@ -427,6 +432,119 @@ class Mouse:
         self.held = False
 
 
+if sys.platform == "win32":
+    from ctypes import wintypes
+
+    class _MOUSEINPUT(ctypes.Structure):
+        _fields_ = [("dx", wintypes.LONG), ("dy", wintypes.LONG), ("mouseData", wintypes.DWORD),
+                    ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t)]
+
+    class _KEYBDINPUT(ctypes.Structure):
+        _fields_ = [("wVk", wintypes.WORD), ("wScan", wintypes.WORD), ("dwFlags", wintypes.DWORD),
+                    ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t)]
+
+    class _INPUTUNION(ctypes.Union):
+        _fields_ = [("mi", _MOUSEINPUT), ("ki", _KEYBDINPUT)]
+
+    class _INPUT(ctypes.Structure):
+        _fields_ = [("type", wintypes.DWORD), ("u", _INPUTUNION)]
+
+    def _type_unicode(text):
+        """Type text as Unicode characters: exact, whatever the keyboard layout or Caps Lock."""
+        units = text.encode("utf-16-le")
+        events = []
+        for i in range(0, len(units), 2):
+            unit = units[i] | (units[i + 1] << 8)
+            for flags in (0x0004, 0x0004 | 0x0002):  # KEYEVENTF_UNICODE, then with KEYEVENTF_KEYUP
+                events.append(_INPUT(type=1, u=_INPUTUNION(ki=_KEYBDINPUT(wVk=0, wScan=unit, dwFlags=flags))))
+        arr = (_INPUT * len(events))(*events)
+        ctypes.windll.user32.SendInput(len(events), arr, ctypes.sizeof(_INPUT))
+
+
+class Keyboard:
+    """Types what the tablet's keyboard sends.
+
+    Typed characters arrive as text and are typed exactly. Special keys and
+    shortcuts arrive as one key plus the modifiers held with it; modifiers are
+    pressed only around that key (or around a click), so none can be left
+    stuck down on the computer.
+    """
+
+    NAMED = {
+        "Enter": "enter", "Backspace": "backspace", "Tab": "tab", "Escape": "esc",
+        "Delete": "delete", "Insert": "insert", "Home": "home", "End": "end",
+        "PageUp": "page_up", "PageDown": "page_down", "ArrowLeft": "left",
+        "ArrowRight": "right", "ArrowUp": "up", "ArrowDown": "down",
+        "ContextMenu": "menu", " ": "space",
+    }
+    NAMED.update({"F%d" % i: "f%d" % i for i in range(1, 13)})
+    MODS = {"ctrl": "ctrl", "alt": "alt", "shift": "shift", "meta": "cmd"}
+
+    def __init__(self, enabled):
+        self.ctrl = None
+        if enabled and KeyboardController is not None:
+            try:
+                self.ctrl = KeyboardController()
+            except Exception as exc:
+                log("Keyboard input disabled:", exc)
+
+    def press_mods(self, mods):
+        """Press the named modifiers; returns what to pass to release_mods."""
+        held = []
+        if self.ctrl is None or not isinstance(mods, list):
+            return held
+        for name in mods:
+            key = getattr(Key, self.MODS.get(name, ""), None)
+            if key is not None and key not in held:
+                self.ctrl.press(key)
+                held.append(key)
+        return held
+
+    def release_mods(self, held):
+        for key in reversed(held or []):
+            try:
+                self.ctrl.release(key)
+            except Exception:
+                pass
+
+    def text(self, text):
+        if self.ctrl is None or not text:
+            return
+        text = text[:64]
+        if sys.platform == "win32":
+            _type_unicode(text)
+        else:
+            try:
+                self.ctrl.type(text)
+            except Exception as exc:
+                log("Could not type %s: %s" % (ascii(text), exc))
+
+    def _resolve(self, name):
+        if name in self.NAMED:
+            return getattr(Key, self.NAMED[name], None)
+        if len(name) == 1:
+            if sys.platform == "win32" and (name.isdigit() or "a" <= name <= "z"):
+                # Shortcut letters by virtual key, so Ctrl+C works on any layout.
+                return KeyCode.from_vk(ord(name.upper()))
+            return KeyCode.from_char(name)
+        return None
+
+    def key(self, name, mods):
+        if self.ctrl is None:
+            return
+        key = self._resolve(name)
+        if key is None:
+            return
+        held = self.press_mods(mods)
+        try:
+            self.ctrl.press(key)
+            self.ctrl.release(key)
+        except Exception as exc:
+            log("Could not press %s: %s" % (ascii(name), exc))
+        finally:
+            self.release_mods(held)
+
+
 # --------------------------------------------------------------------------
 # Sessions
 # --------------------------------------------------------------------------
@@ -445,6 +563,7 @@ class Session:
         self.slot = asyncio.Event()    # set whenever the iPad confirms one
         self.changes = {}
         self.input_on = bool(hello.get("input", True))
+        self.held_mods = []            # modifiers held for a mouse drag (Shift+drag, Ctrl+drag)
         # Pages before 1.1 draw one update at a time and only at natural size.
         try:
             self.client_version = int(hello.get("v", 1))
@@ -511,6 +630,8 @@ class Session:
                 t.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
             self.srv.mouse.release()
+            self.srv.keyboard.release_mods(self.held_mods)
+            self.held_mods = []
             self.pool.submit(self.enc.close)
             self.pool.shutdown(wait=False)
             log("iPad disconnected (%s)" % self.peer)
@@ -525,7 +646,17 @@ class Session:
         elif t == "s":
             pos = self.to_screen(m.get("x", 0), m.get("y", 0))
             if pos and self.input_on:
-                self.srv.mouse.scroll(pos, float(m.get("dx", 0)), float(m.get("dy", 0)))
+                held = self.srv.keyboard.press_mods(m.get("m"))  # Ctrl+wheel zooms
+                try:
+                    self.srv.mouse.scroll(pos, float(m.get("dx", 0)), float(m.get("dy", 0)))
+                finally:
+                    self.srv.keyboard.release_mods(held)
+        elif t == "k":
+            if self.input_on:
+                if m.get("a") == "text":
+                    self.srv.keyboard.text(str(m.get("s", "")))
+                elif m.get("a") == "key":
+                    self.srv.keyboard.key(str(m.get("k", "")), m.get("m"))
         elif t == "view":
             self.changes["view"] = self.view_from(m)
         elif t == "mon":
@@ -539,6 +670,8 @@ class Session:
             self.input_on = bool(m.get("v"))
             if not self.input_on:
                 self.srv.mouse.release()
+                self.srv.keyboard.release_mods(self.held_mods)
+                self.held_mods = []
 
     def to_screen(self, x, y):
         geo = self.enc.geometry
@@ -562,8 +695,24 @@ class Session:
         if action not in ("move", "down", "up", "click", "rclick"):
             return
         pos = self.to_screen(m.get("x", 0), m.get("y", 0))
-        if pos:
+        if not pos:
+            return
+        kb = self.srv.keyboard
+        if action == "down":
+            # Shift+drag, Ctrl+drag: keep the modifiers down until the button goes up.
+            kb.release_mods(self.held_mods)
+            self.held_mods = kb.press_mods(m.get("m"))
             self.srv.mouse.act(action, pos)
+        elif action == "up":
+            self.srv.mouse.act(action, pos)
+            kb.release_mods(self.held_mods)
+            self.held_mods = []
+        else:
+            held = kb.press_mods(m.get("m")) if action != "move" else []
+            try:
+                self.srv.mouse.act(action, pos)
+            finally:
+                kb.release_mods(held)
 
     async def apply_changes(self):
         ch, self.changes = self.changes, {}
@@ -680,6 +829,7 @@ class Server:
         if args.quality is None:
             args.quality = self.config.get("quality", "balanced")
         self.mouse = Mouse(enabled=not args.no_input)
+        self.keyboard = Keyboard(enabled=not args.no_input)
         self.session = None
         self.icon = make_icon()
 
@@ -904,7 +1054,7 @@ def main():
                    help="don't add a virtual screen; show an existing screen instead")
     p.add_argument("--no-firewall", action="store_true",
                    help="Windows: don't open the firewall for the iPad while running")
-    p.add_argument("--no-input", action="store_true", help="view only: ignore touches")
+    p.add_argument("--no-input", action="store_true", help="view only: ignore touch, mouse and keyboard")
     p.add_argument("--pin", help="use this PIN instead of the saved one")
     p.add_argument("--no-pin", action="store_true", help="do not ask for a PIN")
     args = p.parse_args()

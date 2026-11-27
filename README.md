@@ -39,7 +39,7 @@ This first start needs an internet connection; after that it runs offline on you
 |---|---|---|
 | iPad, iPhone or iPod touch on iOS 9 or newer | Safari | **Tested** on an iPad mini 1 with iOS 9.3.5 |
 | Android tablet or phone (Android 4.4 or newer), Amazon Fire tablet | Chrome, Silk | Should work; not tested yet |
-| Another computer, such as an old laptop | Any current browser | **Tested** in Chrome: picture, and control with the mouse. Typing on its keyboard isn't sent. |
+| Another computer, such as an old laptop | Any current browser | **Tested** in Chrome: picture, mouse and keyboard. |
 
 The picture is scaled to fit any screen. For a tablet that isn't 4:3 like an iPad, make the virtual screen the same shape (for example 1280 × 800 for many Android tablets) and pick it once from the menu or with `--monitor`.
 
@@ -141,11 +141,11 @@ The screen that looks like an iPad (4:3, not your main screen) is picked automat
 | Drag one finger | Click and drag |
 | Hold one finger | Right click |
 | Two fingers up/down/sideways | Scroll |
-| **Three-finger tap** | Menu: choose screen, picture quality, touch on/off, pointer on/off |
+| **Three-finger tap** | Menu: choose screen, picture quality, control on/off, pointer on/off |
 
 Rotating the tablet works too: the picture is re-fitted automatically.
 
-**Old laptop or other computer as the screen:** open the same address in its browser. The mouse works as usual: click, double-click, drag, right-click and the wheel. Press **Esc**, or move the mouse to the very top edge and click **Menu**, for the menu. Typing on its keyboard isn't sent to the computer.
+**Old laptop or other computer as the screen:** open the same address in its browser. Its mouse and keyboard work as usual: click, drag, right-click, the wheel, typing in any language, and shortcuts such as Ctrl+C or Shift+click. Copy and paste use the computer's clipboard. A few shortcuts stay with the laptop itself (such as Alt+Tab, or Ctrl+W and Ctrl+T in its browser). For the menu, move the mouse to the very top edge and click **Menu**, or press **Ctrl+Alt+Shift+M**.
 
 ## Options
 
@@ -160,7 +160,7 @@ Pass these to `start-windows.bat` / `start-mac.command` or `oldpad_display.py`:
 | `--quality low\|balanced\|sharp` | Picture quality (you can also change it from the menu on the tablet) |
 | `--fps 20` | Cap frames per second (default 30) |
 | `--no-firewall` | Windows: don't touch the firewall (no admin prompt) |
-| `--no-input` | View only, touches do nothing |
+| `--no-input` | View only: touch, mouse and keyboard do nothing |
 | `--no-pin` | Don't ask for a PIN (only on a network you trust) |
 | `--port 8766` | Use another port |
 
@@ -187,7 +187,7 @@ Settings (PIN, last screen, quality) are saved in `~/.oldpad-display.json`. Dele
 - **Local network only.** It talks to no internet service, and nothing leaves your network.
 - **PIN required.** The tablet must enter the PIN shown on the computer, and wrong guesses are slowed down. It's a 4-digit PIN over plain HTTP, meant for a home network. Don't run it on public Wi-Fi.
 - **Windows Firewall.** It's opened only while OldPad runs, and only for its port, from the local network, on Private networks. It's restored when OldPad closes.
-- **View-only mode.** Use `--no-input` if the tablet should only show the screen and never control the mouse.
+- **View-only mode.** Use `--no-input` if the tablet should only show the screen and never control the mouse or keyboard.
 
 ## Tested so far
 
@@ -198,7 +198,8 @@ Settings (PIN, last screen, quality) are saved in `~/.oldpad-display.json`. Dele
 - **Automated checks:**
   - Protocol, PIN, change detection, screen switching and rotation.
   - Touch gestures, using simulated touches in a browser.
-  - Mouse control, using real mouse input in Chrome: click, right-click, drag, wheel, hover, Esc menu. The fake mouse events browsers send after a touch are ignored, so a tap never clicks twice.
+  - Mouse control, using real mouse input in Chrome: click, right-click, drag, wheel, hover, the menu. The fake mouse events browsers send after a touch are ignored, so a tap never clicks twice.
+  - Keyboard, using real key input in Chrome: letters, Enter, arrows, F-keys, Ctrl/Shift shortcuts. Simulated key events for AltGr characters, dead keys, emoji, other keyboard layouts and old browsers. The computer side was checked with a stand-in keyboard: shortcuts press their modifiers only around the key, so none can get stuck.
   - The page script parses as ES5, the JavaScript version iOS 9 Safari runs.
   - A frame-rate benchmark with a simulated slow iPad: about 22 fps while scrolling.
 - **Other devices** (Android, Fire tablets, iPhones): the page uses only standard web features, but hasn't been tried on them yet. Reports are very welcome.

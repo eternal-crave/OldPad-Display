@@ -29,7 +29,7 @@ Everything else (the Python libraries listed in `requirements.txt`) is downloade
    - The first start downloads what it needs. That takes 1–2 minutes and only happens once.
 3. macOS will ask you to allow a few things for **Terminal**. Allow them all:
    - **Screen Recording**: System Settings → Privacy & Security → **Screen & System Audio Recording** → Terminal **on**. Without it the picture stays black.
-   - **Accessibility**: System Settings → Privacy & Security → **Accessibility** → Terminal **on**. Without it, touching the tablet does nothing.
+   - **Accessibility**: System Settings → Privacy & Security → **Accessibility** → Terminal **on**. Without it, touch, mouse and keyboard on the tablet do nothing.
    - If asked whether Python may **accept incoming network connections**, or whether Terminal may **find devices on your local network**, choose **Allow**.
 4. After switching permissions on, **quit Terminal completely (⌘Q)** and repeat steps 1–2.
 5. Terminal now shows the address to open and a 4-digit **PIN**, like this:
@@ -50,7 +50,7 @@ To **stop**, press **Ctrl+C** in Terminal or close the Terminal window.
 
 **Other tablets and phones:** open the same address in the browser and enter the PIN. Turn off the screen timeout in the device's display settings. If the tablet isn't 4:3 like an iPad, make the extra screen the same shape (for example 1280 × 800) and pick it once with a three-finger tap.
 
-**Old laptop or other computer as the screen:** open the same address in its browser. The mouse works as usual: click, double-click, drag, right-click and the wheel. Press **Esc**, or move the mouse to the very top edge and click **Menu**, for the menu. Typing on its keyboard isn't sent to the computer.
+**Old laptop or other computer as the screen:** open the same address in its browser. Its mouse and keyboard work as usual: click, drag, right-click, the wheel, typing in any language, and shortcuts such as Ctrl+C or Shift+click. Copy and paste use the computer's clipboard. A few shortcuts stay with the laptop itself (such as Alt+Tab, or Ctrl+W and Ctrl+T in its browser). For the menu, move the mouse to the very top edge and click **Menu**, or press **Ctrl+Alt+Shift+M**.
 
 | On the tablet | Does on the Mac |
 |---|---|
@@ -58,7 +58,7 @@ To **stop**, press **Ctrl+C** in Terminal or close the Terminal window.
 | Drag one finger | Click and drag |
 | Hold one finger | Right-click |
 | Two fingers | Scroll |
-| **Three-finger tap** | Menu: choose screen, picture quality (Fast / Balanced / Sharp), touch on/off |
+| **Three-finger tap** | Menu: choose screen, picture quality (Fast / Balanced / Sharp), control on/off |
 
 Moving things are sent a little blurry so they stay smooth, and they turn sharp as soon as they stop.
 
@@ -80,7 +80,7 @@ Useful options go after the file name when you start it, for example `bash start
 | `--list` | Show the Mac's screens and their numbers |
 | `--monitor 2` | Always show screen 2 |
 | `--quality low` | Start in Fast mode (`balanced`, `sharp` also work) |
-| `--no-input` | View only, touches do nothing |
+| `--no-input` | View only: touch, mouse and keyboard do nothing |
 
 ---
 

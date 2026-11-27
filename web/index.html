@@ -15,7 +15,7 @@
   The tablet side of OldPad Display: what the iPad (or any browser) opens.
   It must run on iOS 9 Safari, so the script below is plain ES5: no let/const,
   arrow functions, classes, template strings, Promise-only APIs or TextDecoder.
-  It is controlled by touch, or by a mouse on screens without touch.
+  It is controlled by touch, or by a mouse and keyboard on screens without touch.
 -->
 <style>
   html, body {
@@ -123,7 +123,7 @@
   <div class="seg" id="qSeg">
     <button class="ui" data-q="low">Fast</button><button class="ui" data-q="balanced">Balanced</button><button class="ui" data-q="sharp">Sharp</button>
   </div>
-  <div class="row">Touch and mouse control the computer<button id="tInput" class="ui"></button></div>
+  <div class="row">Control the computer<button id="tInput" class="ui"></button></div>
   <div class="row">Show mouse pointer<button id="tCursor" class="ui"></button></div>
   <div class="help" id="help"></div>
   <div class="buttons"><button id="bDone" class="ui primary">Done</button><button id="bReconnect" class="ui">Reconnect</button></div>
@@ -131,7 +131,7 @@
 
 <script>
 (function () {
-  var PAGE_VERSION = '1.2'; // keep in step with VERSION in oldpad_display.py
+  var PAGE_VERSION = '1.3'; // keep in step with VERSION in oldpad_display.py
   var PROTOCOL = 2;         // 2: several updates in flight, half-size patches
   var $ = function (id) { return document.getElementById(id); };
   var canvas = $('screen');
@@ -312,7 +312,7 @@
       $('pinbox').className = 'ui panel hidden';
       if (!everConnected) {
         showToast(hasTouch ? 'Connected. Tap with three fingers for the menu.'
-                           : 'Connected. Press Esc for the menu.');
+                           : 'Connected. For the menu, move the mouse to the top edge.');
       }
       everConnected = true;
       if (menuOpen) renderMenu();
@@ -414,7 +414,7 @@
   // ---------------------------------------------------------------- touch
   var g = null;          // the gesture in progress
   var lastTap = null;    // for double-clicks: reuse the first tap's spot
-  var outMove = null, outDX = 0, outDY = 0, outScrollAt = null, flushQueued = false;
+  var outMove = null, outDX = 0, outDY = 0, outScrollAt = null, outScrollMods = [], flushQueued = false;
 
   function inUI(el) {
     while (el && el.getAttribute) {
@@ -431,9 +431,11 @@
     };
   }
 
-  function sendMouse(action, p) {
+  function sendMouse(action, p, mods) {
     if (!prefs.input || !frameW) return;
-    send({ t: 'm', a: action, x: Math.round(p.x), y: Math.round(p.y) });
+    var msg = { t: 'm', a: action, x: Math.round(p.x), y: Math.round(p.y) };
+    if (mods && mods.length) msg.m = mods; // Shift+click, Ctrl+click
+    send(msg);
   }
 
   function centroid(touches) {
@@ -443,7 +445,12 @@
   }
 
   function queueFlush() {
-    if (!flushQueued) { flushQueued = true; raf(flush); }
+    if (flushQueued) return;
+    flushQueued = true;
+    raf(flush);
+    // If the browser holds back animation frames (busy decoding, or not
+    // painting), don't let that hold back the mouse.
+    setTimeout(function () { if (flushQueued) flush(); }, 60);
   }
 
   function flush() {
@@ -451,10 +458,12 @@
     if (outMove) { sendMouse('move', outMove); outMove = null; }
     if ((outDX || outDY) && outScrollAt) {
       if (prefs.input) {
-        send({ t: 's', x: Math.round(outScrollAt.x), y: Math.round(outScrollAt.y),
-               dx: Math.round(outDX * 10) / 10, dy: Math.round(outDY * 10) / 10 });
+        var sm = { t: 's', x: Math.round(outScrollAt.x), y: Math.round(outScrollAt.y),
+                   dx: Math.round(outDX * 10) / 10, dy: Math.round(outDY * 10) / 10 };
+        if (outScrollMods.length) sm.m = outScrollMods; // Ctrl+wheel zooms
+        send(sm);
       }
-      outDX = 0; outDY = 0;
+      outDX = 0; outDY = 0; outScrollMods = [];
     }
   }
 
@@ -607,9 +616,9 @@
     flush();
     if (e.button === 0) {
       mDown = true;
-      sendMouse('down', mPt);
+      sendMouse('down', mPt, modsOf(e));
     } else if (e.button === 2) {
-      sendMouse('rclick', mPt);
+      sendMouse('rclick', mPt, modsOf(e));
     }
   }, false);
 
@@ -651,10 +660,16 @@
       dx = (e.wheelDeltaX || 0) / 3;
       dy = (e.wheelDeltaY || e.wheelDelta || 0) / 3;
     }
-    if (e.shiftKey && !dx) { dx = dy; dy = 0; } // Shift+wheel scrolls sideways
+    var mods = modsOf(e);
+    if (e.shiftKey && !dx) { // Shift+wheel scrolls sideways
+      dx = dy;
+      dy = 0;
+      mods.splice(mods.indexOf('shift'), 1);
+    }
     outDX += dx;
     outDY += dy;
     outScrollAt = framePt(e.clientX, e.clientY);
+    outScrollMods = mods;
     queueFlush();
   }
   document.addEventListener('onwheel' in document ? 'wheel' : 'mousewheel', onWheel, ACTIVE);
@@ -664,13 +679,103 @@
   }, false);
   document.addEventListener('dragstart', function (e) { e.preventDefault(); }, false);
 
+  menuBtn.addEventListener('click', function () { toggleMenu(true); }, false);
+
+  // ---------------------------------------------------------------- keyboard
+  // Typed characters are sent as text, and the computer types exactly those
+  // characters whatever its own keyboard layout. Special keys and shortcuts
+  // are sent as one key plus the modifiers held with it. Ctrl+Alt+Shift+M
+  // opens the menu; while the computer isn't being controlled, Esc does too.
+  var isMac = /Mac|iPhone|iPad|iPod/.test(navigator.platform || '');
+  var KEYNAMES = { Esc: 'Escape', Del: 'Delete', Left: 'ArrowLeft', Right: 'ArrowRight',
+    Up: 'ArrowUp', Down: 'ArrowDown', Apps: 'ContextMenu' };  // older browsers' names
+  var NAMED = { Enter: 1, Backspace: 1, Tab: 1, Escape: 1, Delete: 1, Insert: 1, Home: 1, End: 1,
+    PageUp: 1, PageDown: 1, ArrowLeft: 1, ArrowRight: 1, ArrowUp: 1, ArrowDown: 1, ContextMenu: 1 };
+  var KEYCODES = { 8: 'Backspace', 9: 'Tab', 13: 'Enter', 27: 'Escape', 33: 'PageUp', 34: 'PageDown',
+    35: 'End', 36: 'Home', 37: 'ArrowLeft', 38: 'ArrowUp', 39: 'ArrowRight', 40: 'ArrowDown',
+    45: 'Insert', 46: 'Delete', 93: 'ContextMenu' };  // browsers without e.key
+  for (var fn = 1; fn <= 12; fn++) { NAMED['F' + fn] = 1; KEYCODES[111 + fn] = 'F' + fn; }
+
+  function keyName(e) {
+    var k = KEYNAMES[e.key] || e.key;
+    if (k && NAMED[k]) return k;
+    if (k && k !== 'Unidentified') return null;
+    return KEYCODES[e.keyCode] || null;
+  }
+
+  function modsOf(e) {
+    var m = [];
+    if (e.ctrlKey) m.push('ctrl');
+    if (e.altKey) m.push('alt');
+    if (e.shiftKey) m.push('shift');
+    if (e.metaKey) m.push('meta');
+    return m;
+  }
+
+  function isShortcut(e) {
+    var altGr = e.getModifierState ? e.getModifierState('AltGraph') : false;
+    if (altGr || (e.ctrlKey && e.altKey && !isMac)) return false; // AltGr types characters
+    return e.ctrlKey || e.metaKey || (e.altKey && !isMac);       // so does Option on a Mac
+  }
+
+  // The key itself for a shortcut, by position, so Ctrl+C is Ctrl+C on any layout.
+  function shortcutKey(e) {
+    var c = e.code || '', kc = e.keyCode;
+    if (/^Key[A-Z]$/.test(c)) return c.charAt(3).toLowerCase();
+    if (/^Digit[0-9]$/.test(c)) return c.charAt(5);
+    if (c === 'Space' || kc === 32) return ' ';
+    if (e.key && e.key.length === 1) return e.key.toLowerCase();
+    if ((kc >= 65 && kc <= 90) || (kc >= 48 && kc <= 57)) return String.fromCharCode(kc).toLowerCase();
+    return null;
+  }
+
+  function keysOn() {
+    return prefs.input && hostInput && frameW > 0 && ws && ws.readyState === 1 &&
+      $('pinbox').className.indexOf('hidden') >= 0;
+  }
+
+  function sendKey(name, mods) {
+    var msg = { t: 'k', a: 'key', k: name };
+    if (mods.length) msg.m = mods;
+    send(msg);
+  }
+
   document.addEventListener('keydown', function (e) {
-    if (e.keyCode !== 27 || !everConnected || $('pinbox').className.indexOf('hidden') < 0) return;
-    e.preventDefault();
-    toggleMenu(!menuOpen);
+    if (e.ctrlKey && e.altKey && e.shiftKey && e.keyCode === 77) { // Ctrl+Alt+Shift+M
+      e.preventDefault();
+      if (everConnected) toggleMenu(!menuOpen);
+      return;
+    }
+    if (e.target === $('pinInput')) return;
+    if (menuOpen) {
+      if (e.keyCode === 27) { e.preventDefault(); toggleMenu(false); }
+      return;
+    }
+    if (!keysOn()) {
+      if (e.keyCode === 27 && everConnected) { e.preventDefault(); toggleMenu(true); }
+      return;
+    }
+    var name = keyName(e);
+    if (name) {
+      e.preventDefault();
+      sendKey(name, modsOf(e));
+    } else if (isShortcut(e)) {
+      var k = shortcutKey(e);
+      if (k) { e.preventDefault(); sendKey(k, modsOf(e)); }
+    } else if (e.key && /^(?:[\s\S]|[\uD800-\uDBFF][\uDC00-\uDFFF])$/.test(e.key)) {
+      e.preventDefault(); // one typed character (after a dead key, the composed one)
+      send({ t: 'k', a: 'text', s: e.key });
+    }
   }, false);
 
-  menuBtn.addEventListener('click', function () { toggleMenu(true); }, false);
+  // Browsers without e.key (such as iOS 9) report typed characters here.
+  document.addEventListener('keypress', function (e) {
+    if (e.target === $('pinInput') || menuOpen || !keysOn()) return;
+    var code = typeof e.charCode === 'number' ? e.charCode : e.which;
+    if (!code || code < 32 || code === 127 || isShortcut(e)) return;
+    e.preventDefault();
+    send({ t: 'k', a: 'text', s: String.fromCharCode(code) });
+  }, false);
 
   // ---------------------------------------------------------------- PIN
   function askPin(wrong) {
@@ -732,7 +837,7 @@
     setToggle($('tInput'), prefs.input && hostInput, hostInput);
     setToggle($('tCursor'), prefs.cursor, true);
     $('help').innerHTML = mouseMode
-      ? 'Click, drag, right-click and the wheel work as usual &middot; Esc: this menu'
+      ? 'Mouse and keyboard work as usual &middot; This menu: move the mouse to the top edge, or press Ctrl+Alt+Shift+M'
       : 'Tap: click &middot; Drag: drag &middot; Hold: right-click &middot; Two fingers: scroll &middot; Three-finger tap: this menu';
   }
 
@@ -742,6 +847,10 @@
     if (open) {
       menuBtn.className = 'ui hidden';
       renderMenu();
+    } else {
+      // Don't leave the keyboard focused on a hidden menu button.
+      var f = document.activeElement;
+      if (f && f.blur && inUI(f)) f.blur();
     }
   }
 
